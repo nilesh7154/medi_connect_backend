@@ -22,6 +22,7 @@ public class CorsConfig {
                 registry.addMapping("/**")
                         .allowedOriginPatterns(
                             frontendUrl,
+                            "https://medi-connect-pms.vercel.app",
                             "https://medi-connect-frontend-swart.vercel.app",
                             "https://medi-connect.vercel.app",
                             "https://*.vercel.app",
