@@ -20,7 +20,14 @@ public class CorsConfig {
             @Override
             public void addCorsMappings(CorsRegistry registry) {
                 registry.addMapping("/**")
-                        .allowedOriginPatterns(frontendUrl, "http://localhost:5173", "http://localhost:3000")
+                        .allowedOriginPatterns(
+                            frontendUrl,
+                            "https://medi-connect-frontend-swart.vercel.app",
+                            "https://medi-connect.vercel.app",
+                            "https://*.vercel.app",
+                            "http://localhost:5173",
+                            "http://localhost:3000"
+                        )
                         .allowedMethods("GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH")
                         .allowedHeaders("*")
                         .allowCredentials(true);
