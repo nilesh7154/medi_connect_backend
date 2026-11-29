@@ -48,12 +48,14 @@ public class WhatsappService {
             System.out.println("[WhatsApp MOCK] To: " + toPhone + " | Msg: " + msg);
             return;
         }
-        // Ensure E.164 format — add +91 if user provided 10-digit number
-        String normalised = toPhone.startsWith("+") ? toPhone : "+91" + toPhone;
+        // Strip spaces, dashes, parentheses and ensure E.164 format
+        String cleaned = toPhone.replaceAll("[\\s\\-()]", "");
+        String normalised = cleaned.startsWith("+") ? cleaned : "+91" + cleaned;
+        String cleanFrom = fromNumber != null ? fromNumber.replaceFirst("^whatsapp:", "").trim() : "";
         try {
             Message message = Message.creator(
                     new PhoneNumber("whatsapp:" + normalised),
-                    new PhoneNumber("whatsapp:" + fromNumber),
+                    new PhoneNumber("whatsapp:" + cleanFrom),
                     msg
             ).create();
             System.out.println("✅ WhatsApp sent – SID: " + message.getSid());
