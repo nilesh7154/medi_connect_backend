@@ -1,6 +1,7 @@
 package com.mediconnect.model;
 
 import jakarta.persistence.*;
+import java.time.Instant;
 
 @Entity
 @Table(name = "appointments", indexes = {
@@ -36,6 +37,26 @@ public class Appointment {
     private String reason;
 
     private String address;
+
+    private String cancellationReason;
+    private String requestedDate;
+    private String requestedTime;
+    private String rescheduleReason;
+    private Instant confirmedAt;
+    private Instant createdAt;
+    private Instant updatedAt;
+
+    @PrePersist
+    protected void onCreate() {
+        Instant now = Instant.now();
+        this.createdAt = now;
+        this.updatedAt = now;
+    }
+
+    @PreUpdate
+    protected void onUpdate() {
+        this.updatedAt = Instant.now();
+    }
 
 	public Long getId() {
 		return id;
@@ -140,4 +161,25 @@ public class Appointment {
 	public void setAddress(String address) {
 		this.address = address;
 	}
+
+	public String getCancellationReason() { return cancellationReason; }
+	public void setCancellationReason(String cancellationReason) { this.cancellationReason = cancellationReason; }
+
+	public String getRequestedDate() { return requestedDate; }
+	public void setRequestedDate(String requestedDate) { this.requestedDate = requestedDate; }
+
+	public String getRequestedTime() { return requestedTime; }
+	public void setRequestedTime(String requestedTime) { this.requestedTime = requestedTime; }
+
+	public String getRescheduleReason() { return rescheduleReason; }
+	public void setRescheduleReason(String rescheduleReason) { this.rescheduleReason = rescheduleReason; }
+
+	public Instant getConfirmedAt() { return confirmedAt; }
+	public void setConfirmedAt(Instant confirmedAt) { this.confirmedAt = confirmedAt; }
+
+	public Instant getCreatedAt() { return createdAt; }
+	public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }
+
+	public Instant getUpdatedAt() { return updatedAt; }
+	public void setUpdatedAt(Instant updatedAt) { this.updatedAt = updatedAt; }
 }

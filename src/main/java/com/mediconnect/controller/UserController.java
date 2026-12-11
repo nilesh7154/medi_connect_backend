@@ -1,15 +1,15 @@
 package com.mediconnect.controller;
 
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
-
 import com.mediconnect.dto.LoginRequest;
 import com.mediconnect.model.User;
 import com.mediconnect.repository.UserRepository;
 import com.mediconnect.security.JwtUtil;
 import com.mediconnect.service.UserService;
+import com.mediconnect.service.WhatsAppNotificationService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
 
 import java.util.HashMap;
 import java.util.List;
@@ -29,14 +29,31 @@ public class UserController {
     @Autowired
     private JwtUtil jwtUtil;
 
+    @Autowired
+    private WhatsAppNotificationService whatsAppNotificationService;
+
     @PostMapping("/register")
     public ResponseEntity<?> registerUser(@RequestBody User user) {
-        // Check duplicate email
-        if (userRepository.findByEmail(user.getEmail()) != null) {
+        if (user.getEmail() == null || user.getEmail().isBlank()
+                || user.getPassword() == null || user.getPassword().isBlank()
+                || user.getName() == null || user.getName().isBlank()) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("Name, email, and password are required");
+        }
+        if (userRepository.findByEmail(user.getEmail().trim()) != null) {
             return ResponseEntity.status(HttpStatus.CONFLICT).body("Email already registered");
         }
+        user.setEmail(user.getEmail().trim());
+        if (user.getRole() == null || user.getRole().isBlank()) {
+            user.setRole("PATIENT");
+        }
+
         User saved = userService.registerUser(user);
-        // Return token + user on registration so frontend logs in immediately
+
+        // Send WhatsApp registration welcome message only after successful DB save
+        if ("PATIENT".equalsIgnoreCase(saved.getRole())) {
+            whatsAppNotificationService.sendRegistrationSuccess(saved);
+        }
+
         String token = jwtUtil.generateToken(saved.getEmail());
         Map<String, Object> body = new HashMap<>();
         body.put("token", token);
@@ -50,7 +67,6 @@ public class UserController {
 
     @PostMapping("/login")
     public ResponseEntity<?> loginUser(@RequestBody LoginRequest request) {
-
         User user = userRepository.findByEmail(request.getEmail());
 
         if (user == null) {
@@ -61,7 +77,6 @@ public class UserController {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("Invalid password");
         }
 
-        // Return JWT token + user info
         String token = jwtUtil.generateToken(user.getEmail());
         Map<String, Object> body = new HashMap<>();
         body.put("token", token);
