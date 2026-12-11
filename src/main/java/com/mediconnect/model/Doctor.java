@@ -21,9 +21,17 @@ public class Doctor {
     private String email;
     private Long userId;
 
-    @Column(nullable = false)
-    private boolean active = true;
+    @Column(columnDefinition = "boolean default true")
+    private Boolean active = true;
 
-    @Column(nullable = false)
-    private boolean available = true;
+    @Column(columnDefinition = "boolean default true")
+    private Boolean available = true;
+
+    public boolean isActive() {
+        return active == null || active;
+    }
+
+    public boolean isAvailable() {
+        return available == null || available;
+    }
 }
