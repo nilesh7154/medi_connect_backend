@@ -13,6 +13,11 @@ import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.regex.Pattern;
@@ -34,6 +39,19 @@ public class EmailNotificationService {
 
     @Value("${admin.email:}")
     private String adminEmail;
+
+    @Value("${mail.from:}")
+    private String mailFrom;
+
+    @Value("${brevo.api.key:}")
+    private String brevoApiKey;
+
+    @Value("${resend.api.key:}")
+    private String resendApiKey;
+
+    private final HttpClient httpClient = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(10))
+            .build();
 
     public EmailNotificationService(
             NotificationRepository notificationRepo,
@@ -266,14 +284,6 @@ public class EmailNotificationService {
         if (opt.isEmpty()) return null;
         Notification n = opt.get();
 
-        if (mailSender == null || mailUsername == null || mailUsername.isBlank()
-                || mailPassword == null || mailPassword.isBlank()) {
-            n.setStatus("FAILED");
-            n.setErrorCode("MAIL_NOT_CONFIGURED");
-            n.setErrorMessage("SMTP credentials (MAIL_USERNAME, MAIL_PASSWORD) are not configured.");
-            return notificationRepo.save(n);
-        }
-
         if (!isValidEmail(n.getRecipientEmail())) {
             n.setStatus("FAILED");
             n.setErrorCode("INVALID_EMAIL");
@@ -281,11 +291,33 @@ public class EmailNotificationService {
             return notificationRepo.save(n);
         }
 
+        String effectiveSubject = subject != null ? subject : "Medi-Connect Notification";
+        String senderEmail = (mailFrom != null && !mailFrom.isBlank())
+                ? mailFrom.trim()
+                : (mailUsername != null && !mailUsername.isBlank() ? mailUsername.trim() : "noreply@mediconnect.com");
+
+        // 1. Prefer HTTPS API (Brevo / Resend) because Render free tier blocks outbound SMTP ports (25/465/587)
+        if (brevoApiKey != null && !brevoApiKey.isBlank()) {
+            return sendViaBrevo(n, senderEmail, effectiveSubject);
+        }
+        if (resendApiKey != null && !resendApiKey.isBlank()) {
+            return sendViaResend(n, senderEmail, effectiveSubject);
+        }
+
+        // 2. Fallback to SMTP JavaMailSender (works locally / VPS / paid hosts)
+        if (mailSender == null || mailUsername == null || mailUsername.isBlank()
+                || mailPassword == null || mailPassword.isBlank()) {
+            n.setStatus("FAILED");
+            n.setErrorCode("MAIL_NOT_CONFIGURED");
+            n.setErrorMessage("Configure BREVO_API_KEY / RESEND_API_KEY (for Render) or MAIL_USERNAME/MAIL_PASSWORD (for SMTP).");
+            return notificationRepo.save(n);
+        }
+
         try {
             SimpleMailMessage msg = new SimpleMailMessage();
             msg.setFrom(mailUsername.trim());
             msg.setTo(n.getRecipientEmail().trim());
-            msg.setSubject(subject != null ? subject : "Medi-Connect Notification");
+            msg.setSubject(effectiveSubject);
             msg.setText(n.getMessageBody());
             mailSender.send(msg);
 
@@ -299,6 +331,76 @@ public class EmailNotificationService {
             n.setErrorMessage(ex.getMessage());
             return notificationRepo.save(n);
         }
+    }
+
+    private Notification sendViaBrevo(Notification n, String senderEmail, String subject) {
+        try {
+            String json = "{\"sender\":{\"name\":\"Medi-Connect\",\"email\":\"" + escapeJson(senderEmail) + "\"},"
+                    + "\"to\":[{\"email\":\"" + escapeJson(n.getRecipientEmail().trim()) + "\"}],"
+                    + "\"subject\":\"" + escapeJson(subject) + "\","
+                    + "\"textContent\":\"" + escapeJson(n.getMessageBody()) + "\"}";
+            HttpRequest req = HttpRequest.newBuilder()
+                    .uri(URI.create("https://api.brevo.com/v3/smtp/email"))
+                    .timeout(Duration.ofSeconds(15))
+                    .header("api-key", brevoApiKey.trim())
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(json))
+                    .build();
+            HttpResponse<String> res = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+            if (res.statusCode() >= 200 && res.statusCode() < 300) {
+                n.setStatus("SENT");
+                n.setErrorCode(null);
+                n.setErrorMessage(null);
+            } else {
+                n.setStatus("FAILED");
+                n.setErrorCode("BREVO_" + res.statusCode());
+                n.setErrorMessage(res.body());
+            }
+        } catch (Exception ex) {
+            n.setStatus("FAILED");
+            n.setErrorCode("BREVO_ERROR");
+            n.setErrorMessage(ex.getMessage());
+        }
+        return notificationRepo.save(n);
+    }
+
+    private Notification sendViaResend(Notification n, String senderEmail, String subject) {
+        try {
+            String json = "{\"from\":\"" + escapeJson(senderEmail) + "\","
+                    + "\"to\":[\"" + escapeJson(n.getRecipientEmail().trim()) + "\"],"
+                    + "\"subject\":\"" + escapeJson(subject) + "\","
+                    + "\"text\":\"" + escapeJson(n.getMessageBody()) + "\"}";
+            HttpRequest req = HttpRequest.newBuilder()
+                    .uri(URI.create("https://api.resend.com/emails"))
+                    .timeout(Duration.ofSeconds(15))
+                    .header("Authorization", "Bearer " + resendApiKey.trim())
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(json))
+                    .build();
+            HttpResponse<String> res = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+            if (res.statusCode() >= 200 && res.statusCode() < 300) {
+                n.setStatus("SENT");
+                n.setErrorCode(null);
+                n.setErrorMessage(null);
+            } else {
+                n.setStatus("FAILED");
+                n.setErrorCode("RESEND_" + res.statusCode());
+                n.setErrorMessage(res.body());
+            }
+        } catch (Exception ex) {
+            n.setStatus("FAILED");
+            n.setErrorCode("RESEND_ERROR");
+            n.setErrorMessage(ex.getMessage());
+        }
+        return notificationRepo.save(n);
+    }
+
+    private String escapeJson(String s) {
+        if (s == null) return "";
+        return s.replace("\\", "\\\\")
+                .replace("\"", "\\\"")
+                .replace("\r", "")
+                .replace("\n", "\\n");
     }
 
     private String safe(String val, String fallback) {
