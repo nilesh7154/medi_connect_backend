@@ -34,7 +34,12 @@ public class AppointmentService {
                         + "📅 Date: " + saved.getDate()
                         + "\n⏰ Time: " + saved.getTime()
                         + "\n\nThank you for using MediConnect!";
-                whatsappService.send(saved.getPatientPhone(), msg);
+                whatsappService.sendAppointmentConfirmation(
+                        saved.getPatientPhone(),
+                        saved.getDate(),
+                        saved.getTime(),
+                        msg
+                );
             }
         } catch (Exception e) {
             // Don't fail the booking if WhatsApp send fails
