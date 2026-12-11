@@ -285,6 +285,7 @@ public class WhatsAppNotificationService {
         Notification n = new Notification();
         n.setEventKey(eventKey);
         n.setEventType(eventType);
+        n.setChannel("WHATSAPP");
         n.setRecipientRole(recipientRole);
         n.setRecipientPhone(formatted != null ? formatted : rawPhone);
         n.setMessageBody(body);

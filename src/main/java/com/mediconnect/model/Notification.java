@@ -24,6 +24,8 @@ public class Notification {
 
     private String recipientRole;
     private String recipientPhone;
+    private String recipientEmail;
+    private String channel = "WHATSAPP"; // WHATSAPP or EMAIL
 
     @Column(length = 2000)
     private String messageBody;
@@ -72,6 +74,12 @@ public class Notification {
 
     public String getRecipientPhone() { return recipientPhone; }
     public void setRecipientPhone(String recipientPhone) { this.recipientPhone = recipientPhone; }
+
+    public String getRecipientEmail() { return recipientEmail; }
+    public void setRecipientEmail(String recipientEmail) { this.recipientEmail = recipientEmail; }
+
+    public String getChannel() { return channel; }
+    public void setChannel(String channel) { this.channel = channel; }
 
     public String getMessageBody() { return messageBody; }
     public void setMessageBody(String messageBody) { this.messageBody = messageBody; }

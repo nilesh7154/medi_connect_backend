@@ -11,6 +11,7 @@ import com.mediconnect.repository.DoctorRepository;
 import com.mediconnect.repository.UserRepository;
 import com.mediconnect.security.JwtUtil;
 import com.mediconnect.service.AppointmentService;
+import com.mediconnect.service.EmailNotificationService;
 import com.mediconnect.service.UserService;
 import com.mediconnect.service.WhatsAppNotificationService;
 import org.junit.jupiter.api.BeforeEach;
@@ -38,6 +39,7 @@ class AppointmentWorkflowTest {
     @Mock private UserService userService;
     @Mock private JwtUtil jwtUtil;
     @Mock private WhatsAppNotificationService notificationService;
+    @Mock private EmailNotificationService emailNotificationService;
 
     private AppointmentService appointmentService;
     private UserController userController;
@@ -47,12 +49,13 @@ class AppointmentWorkflowTest {
 
     @BeforeEach
     void setUp() {
-        appointmentService = new AppointmentService(apptRepo, doctorRepo, userRepo, notificationService);
+        appointmentService = new AppointmentService(apptRepo, doctorRepo, userRepo, notificationService, emailNotificationService);
         userController = new UserController();
         ReflectionTestUtils.setField(userController, "userService", userService);
         ReflectionTestUtils.setField(userController, "userRepository", userRepo);
         ReflectionTestUtils.setField(userController, "jwtUtil", jwtUtil);
         ReflectionTestUtils.setField(userController, "whatsAppNotificationService", notificationService);
+        ReflectionTestUtils.setField(userController, "emailNotificationService", emailNotificationService);
 
         activeDoctor = new Doctor();
         activeDoctor.setId(1L);

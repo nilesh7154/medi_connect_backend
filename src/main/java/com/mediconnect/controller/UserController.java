@@ -4,6 +4,7 @@ import com.mediconnect.dto.LoginRequest;
 import com.mediconnect.model.User;
 import com.mediconnect.repository.UserRepository;
 import com.mediconnect.security.JwtUtil;
+import com.mediconnect.service.EmailNotificationService;
 import com.mediconnect.service.UserService;
 import com.mediconnect.service.WhatsAppNotificationService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -32,6 +33,9 @@ public class UserController {
     @Autowired
     private WhatsAppNotificationService whatsAppNotificationService;
 
+    @Autowired
+    private EmailNotificationService emailNotificationService;
+
     @PostMapping("/register")
     public ResponseEntity<?> registerUser(@RequestBody User user) {
         if (user.getEmail() == null || user.getEmail().isBlank()
@@ -49,9 +53,10 @@ public class UserController {
 
         User saved = userService.registerUser(user);
 
-        // Send WhatsApp registration welcome message only after successful DB save
+        // Send WhatsApp + Email registration welcome message only after successful DB save
         if ("PATIENT".equalsIgnoreCase(saved.getRole())) {
             whatsAppNotificationService.sendRegistrationSuccess(saved);
+            emailNotificationService.sendRegistrationSuccess(saved);
         }
 
         String token = jwtUtil.generateToken(saved.getEmail());

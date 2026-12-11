@@ -30,6 +30,7 @@ public class AppointmentService {
     private final DoctorRepository doctorRepo;
     private final UserRepository userRepo;
     private final WhatsAppNotificationService notificationService;
+    private final EmailNotificationService emailNotificationService;
 
     @Transactional
     public Appointment book(Appointment a) {
@@ -64,6 +65,8 @@ public class AppointmentService {
         // Notifications run asynchronously and independently of DB transaction
         notificationService.sendAppointmentBooked(saved, doctor);
         notificationService.sendDoctorAppointmentRequest(saved, doctor);
+        emailNotificationService.sendAppointmentBooked(saved, doctor);
+        emailNotificationService.sendDoctorAppointmentRequest(saved, doctor);
 
         return saved;
     }
@@ -102,8 +105,10 @@ public class AppointmentService {
         Appointment saved = repo.save(appt);
 
         notificationService.sendAppointmentConfirmed(saved, doctor);
+        emailNotificationService.sendAppointmentConfirmed(saved, doctor);
         if (isAdmin && doctor != null) {
             notificationService.sendDoctorConfirmationCopy(saved, doctor);
+            emailNotificationService.sendDoctorConfirmationCopy(saved, doctor);
         }
         return saved;
     }
@@ -125,6 +130,7 @@ public class AppointmentService {
         Appointment saved = repo.save(appt);
 
         notificationService.sendAppointmentRejected(saved, doctor, saved.getCancellationReason());
+        emailNotificationService.sendAppointmentRejected(saved, doctor, saved.getCancellationReason());
         return saved;
     }
 
@@ -143,6 +149,7 @@ public class AppointmentService {
         Appointment saved = repo.save(appt);
 
         notificationService.sendAppointmentCancelled(saved, doctor, saved.getCancellationReason());
+        emailNotificationService.sendAppointmentCancelled(saved, doctor, saved.getCancellationReason());
         return saved;
     }
 
@@ -167,6 +174,7 @@ public class AppointmentService {
         }
         Appointment saved = repo.save(appt);
         notificationService.sendDoctorAppointmentRequest(saved, newDoctor);
+        emailNotificationService.sendDoctorAppointmentRequest(saved, newDoctor);
         return saved;
     }
 
@@ -197,6 +205,7 @@ public class AppointmentService {
         Appointment saved = repo.save(appt);
 
         notificationService.sendAppointmentRescheduleRequested(saved, doctor);
+        emailNotificationService.sendAppointmentRescheduleRequested(saved, doctor);
         return saved;
     }
 
@@ -229,6 +238,7 @@ public class AppointmentService {
         Appointment saved = repo.save(appt);
 
         notificationService.sendAppointmentRescheduled(saved, doctor, oldDate, oldTime);
+        emailNotificationService.sendAppointmentRescheduled(saved, doctor, oldDate, oldTime);
         return saved;
     }
 
