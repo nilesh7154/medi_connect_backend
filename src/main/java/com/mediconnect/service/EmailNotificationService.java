@@ -49,6 +49,18 @@ public class EmailNotificationService {
     @Value("${resend.api.key:}")
     private String resendApiKey;
 
+    @Value("${emailjs.service.id:}")
+    private String emailJsServiceId;
+
+    @Value("${emailjs.template.id:}")
+    private String emailJsTemplateId;
+
+    @Value("${emailjs.public.key:}")
+    private String emailJsPublicKey;
+
+    @Value("${emailjs.private.key:}")
+    private String emailJsPrivateKey;
+
     private final HttpClient httpClient = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(10))
             .build();
@@ -296,7 +308,12 @@ public class EmailNotificationService {
                 ? mailFrom.trim()
                 : (mailUsername != null && !mailUsername.isBlank() ? mailUsername.trim() : "noreply@mediconnect.com");
 
-        // 1. Prefer HTTPS API (Brevo / Resend) because Render free tier blocks outbound SMTP ports (25/465/587)
+        // 1. Prefer HTTPS APIs (EmailJS / Brevo / Resend) because Render free tier blocks outbound SMTP ports
+        if (emailJsServiceId != null && !emailJsServiceId.isBlank()
+                && emailJsTemplateId != null && !emailJsTemplateId.isBlank()
+                && emailJsPublicKey != null && !emailJsPublicKey.isBlank()) {
+            return sendViaEmailJs(n, effectiveSubject);
+        }
         if (brevoApiKey != null && !brevoApiKey.isBlank()) {
             return sendViaBrevo(n, senderEmail, effectiveSubject);
         }
@@ -331,6 +348,45 @@ public class EmailNotificationService {
             n.setErrorMessage(ex.getMessage());
             return notificationRepo.save(n);
         }
+    }
+
+    private Notification sendViaEmailJs(Notification n, String subject) {
+        try {
+            StringBuilder sb = new StringBuilder();
+            sb.append("{\"service_id\":\"").append(escapeJson(emailJsServiceId.trim())).append("\",")
+              .append("\"template_id\":\"").append(escapeJson(emailJsTemplateId.trim())).append("\",")
+              .append("\"user_id\":\"").append(escapeJson(emailJsPublicKey.trim())).append("\",");
+            if (emailJsPrivateKey != null && !emailJsPrivateKey.isBlank()) {
+                sb.append("\"accessToken\":\"").append(escapeJson(emailJsPrivateKey.trim())).append("\",");
+            }
+            sb.append("\"template_params\":{")
+              .append("\"to_email\":\"").append(escapeJson(n.getRecipientEmail().trim())).append("\",")
+              .append("\"email\":\"").append(escapeJson(n.getRecipientEmail().trim())).append("\",")
+              .append("\"subject\":\"").append(escapeJson(subject)).append("\",")
+              .append("\"message\":\"").append(escapeJson(n.getMessageBody())).append("\"}}");
+
+            HttpRequest req = HttpRequest.newBuilder()
+                    .uri(URI.create("https://api.emailjs.com/api/v1.0/email/send"))
+                    .timeout(Duration.ofSeconds(15))
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(sb.toString()))
+                    .build();
+            HttpResponse<String> res = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+            if (res.statusCode() >= 200 && res.statusCode() < 300) {
+                n.setStatus("SENT");
+                n.setErrorCode(null);
+                n.setErrorMessage(null);
+            } else {
+                n.setStatus("FAILED");
+                n.setErrorCode("EMAILJS_" + res.statusCode());
+                n.setErrorMessage(res.body());
+            }
+        } catch (Exception ex) {
+            n.setStatus("FAILED");
+            n.setErrorCode("EMAILJS_ERROR");
+            n.setErrorMessage(ex.getMessage());
+        }
+        return notificationRepo.save(n);
     }
 
     private Notification sendViaBrevo(Notification n, String senderEmail, String subject) {
